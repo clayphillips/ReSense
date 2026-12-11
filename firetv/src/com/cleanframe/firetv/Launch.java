@@ -15,6 +15,18 @@ final class Launch {
 
     private Launch() {}
 
+    /**
+     * Switches the TV to an HDMI input. Fire OS reserves input switching for Amazon's apps, so
+     * CleanFrame's Home helper opens Fire TV home and picks Inputs, then "HDMI<port>", for you.
+     * Without the helper, Fire TV home opens and you pick the input yourself.
+     */
+    static void hdmi(Context c, int port, String label) {
+        String tile = "HDMI" + port;
+        if (HomeGuard.selectInput(c, tile)) return;
+        HomeGuard.openFireHome(c);
+        Toast.makeText(c, "Choose Inputs, then " + tile + " for " + label + ".", Toast.LENGTH_LONG).show();
+    }
+
     static boolean installed(Context c, String pkg) {
         try {
             c.getPackageManager().getPackageInfo(pkg, 0);

@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.graphics.Rect;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -12,35 +13,248 @@ import android.os.SystemClock;
 import android.util.Log;
 import android.view.KeyEvent;
 import android.view.accessibility.AccessibilityEvent;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.widget.Toast;
+
+import java.util.ArrayDeque;
+import java.util.Locale;
 
 /**
  * Makes CleanFrame the screen the remote's Home button opens.
  *
  * Fire OS does not let another app become the home screen, so this accessibility service:
- *  1. catches a short press of Home and opens CleanFrame instead (a long press still opens
- *     Fire TV's quick menu: Settings, Display Mirroring, Sleep and so on);
+ *  1. catches the Home button and opens CleanFrame instead;
  *  2. as a safety net, notices when Fire TV's own home screen comes to the front (power-on,
- *     after an update, or anything that bypasses the key) and replaces it with CleanFrame.
+ *     after an update, or anything that bypasses the key) and replaces it with CleanFrame;
+ *  3. switches HDMI inputs for CleanFrame's tiles. Fire OS only lets Amazon's own apps change
+ *     the input, so it opens Fire TV's home screen and selects Inputs, then the HDMI tile, the
+ *     same way the remote would.
  *
  * Nothing is disabled or deleted. Turning this service off restores the Fire TV home screen.
  */
 public final class HomeGuard extends AccessibilityService {
     private static final String TAG = "CleanFrameHome";
     private static final String FIRE_LAUNCHER = "com.amazon.tv.launcher";
-    private static final long LONG_PRESS_MS = 600;
+    private static final long INPUT_TIMEOUT_MS = 25000;
+
+    private static volatile HomeGuard instance;
+
+    /**
+     * "Fire TV home" in CleanFrame's Apps screen: leave Amazon's home screen up until the next
+     * press of Home (or half an hour), then take over again.
+     */
+    private static volatile long fireHomeUntil;
+
+    static void allowFireHome() {
+        fireHomeUntil = SystemClock.uptimeMillis() + 30 * 60000L;
+    }
+
+    static void openFireHome(Context c) {
+        allowFireHome();
+        Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
+        i.setClassName(FIRE_LAUNCHER, FIRE_LAUNCHER + ".ui.HomeActivity_vNext");
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        if (!Launch.start(c, i)) fireHomeUntil = 0;
+    }
+
+    /**
+     * Switches the TV to the input whose tile Fire TV labels {@code label} (for example "HDMI1").
+     * Returns false when this service isn't running, so the caller can fall back.
+     */
+    static boolean selectInput(Context c, String label) {
+        HomeGuard g = instance;
+        if (g == null) return false;
+        g.handler.post(new Runnable() {
+            @Override public void run() { g.beginInput(label); }
+        });
+        return true;
+    }
 
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private boolean homeDown;
-    private boolean longPressSent;
     private long lastRedirect;
 
-    private final Runnable longPress = new Runnable() {
+    private String pendingInput;
+    private long inputDeadline;
+    private long inputsClickedAt;
+
+    private void beginInput(String label) {
+        long now = SystemClock.uptimeMillis();
+        pendingInput = label;
+        inputDeadline = now + INPUT_TIMEOUT_MS;
+        inputsClickedAt = 0;
+        tilePressedAt = 0;
+        fireHomeUntil = inputDeadline;
+        Log.i(TAG, "Switching to " + label + " through Fire TV home");
+        Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
+        i.setClassName(FIRE_LAUNCHER, FIRE_LAUNCHER + ".ui.HomeActivity_vNext");
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+        if (!Launch.start(this, i)) {
+            pendingInput = null;
+            fireHomeUntil = 0;
+            return;
+        }
+        handler.removeCallbacks(inputStep);
+        handler.postDelayed(inputStep, 300);
+    }
+
+    private long tilePressedAt;
+    private long lastMoveAt;
+
+    private final Runnable inputStep = new Runnable() {
         @Override public void run() {
-            if (!homeDown) return;
-            longPressSent = true;
-            openQuickMenu();
+            String label = pendingInput;
+            if (label == null) return;
+            long now = SystemClock.uptimeMillis();
+            // This service only listens for screen changes, so its copy of the screen goes stale
+            // as the selection moves: read it fresh each step.
+            if (Build.VERSION.SDK_INT >= 33) clearCache();
+            AccessibilityNodeInfo root = getRootInActiveWindow();
+            CharSequence pkg = root == null ? null : root.getPackageName();
+            boolean onFireHome = pkg != null && FIRE_LAUNCHER.contentEquals(pkg);
+            if (tilePressedAt > 0 && pkg != null && !onFireHome) {
+                Log.i(TAG, "Switched to " + label + " (" + pkg + ")");
+                finishInput();
+                return;
+            }
+            if (now > inputDeadline) {
+                pendingInput = null;
+                allowFireHome();   // leave Fire TV home up so the input can be picked by hand
+                Log.w(TAG, "Couldn't select " + label + " on Fire TV home");
+                Toast.makeText(HomeGuard.this, "Choose Inputs, then " + label + ".", Toast.LENGTH_LONG).show();
+                return;
+            }
+            if (onFireHome && now - tilePressedAt > 1500 && now - lastMoveAt > 400) navigate(root, label, now);
+            handler.postDelayed(this, 250);
         }
     };
+
+    private void finishInput() {
+        pendingInput = null;
+        tilePressedAt = 0;
+        fireHomeUntil = 0;
+    }
+
+    /**
+     * One remote press, judged by what is selected right now: get to Inputs and press OK, then
+     * down into the inputs row and across to the tile, then OK.
+     */
+    private void navigate(AccessibilityNodeInfo root, String label, long now) {
+        lastMoveAt = now;
+        AccessibilityNodeInfo cur = focused(root);
+        String sel = cur == null ? "" : name(cur);
+        if (sel.equalsIgnoreCase(label)) {
+            remote(GLOBAL_ACTION_DPAD_CENTER, label);
+            tilePressedAt = now;
+            return;
+        }
+        if (sel.equalsIgnoreCase("Inputs")) {
+            if (now - inputsClickedAt > 3000) {
+                remote(GLOBAL_ACTION_DPAD_CENTER, "Inputs");
+                inputsClickedAt = now;
+            } else {
+                remote(GLOBAL_ACTION_DPAD_DOWN, "into the inputs row");
+            }
+            return;
+        }
+        Rect c = new Rect();
+        if (cur != null) cur.getBoundsInScreen(c);
+        if (cur != null && isInputTile(sel)) {
+            // In the inputs row on another tile: slide across toward the one we want.
+            AccessibilityNodeInfo tile = findByDesc(root, label, false);
+            int dir = GLOBAL_ACTION_DPAD_LEFT;
+            if (tile != null) {
+                Rect t = new Rect();
+                tile.getBoundsInScreen(t);
+                if (t.centerX() > c.centerX()) dir = GLOBAL_ACTION_DPAD_RIGHT;
+            }
+            remote(dir, "across to " + label + " from " + sel);
+            return;
+        }
+        // Anywhere else: get into the menu bar, then slide along it to Inputs.
+        String n = sel.toLowerCase(Locale.US);
+        if (n.contains("profile")) {
+            remote(GLOBAL_ACTION_DPAD_RIGHT, "toward Inputs from " + sel);
+            return;
+        }
+        if (n.equals("my stuff") || n.equals("find") || n.equals("search") || n.equals("home") || n.equals("live")) {
+            remote(GLOBAL_ACTION_DPAD_LEFT, "toward Inputs from " + sel);
+            return;
+        }
+        AccessibilityNodeInfo inputs = findByDesc(root, "Inputs", true);
+        if (inputs == null) inputs = findByDesc(root, "Inputs", false);
+        int action = GLOBAL_ACTION_DPAD_UP;
+        if (inputs != null && cur != null) {
+            Rect t = new Rect();
+            inputs.getBoundsInScreen(t);
+            if (c.centerY() > t.bottom) action = GLOBAL_ACTION_DPAD_UP;
+            else if (c.centerY() < t.top) action = GLOBAL_ACTION_DPAD_DOWN;
+            else action = GLOBAL_ACTION_DPAD_LEFT;   // an app in the menu bar: Inputs is to the left
+        }
+        remote(action, "toward the menu bar from '" + sel + "' " + c.toShortString());
+    }
+
+    private static boolean isInputTile(String name) {
+        String n = name.toLowerCase(Locale.US);
+        return n.startsWith("hdmi") || n.contains("antenna") || n.contains("cable")
+                || n.contains("media player") || n.startsWith("av");
+    }
+
+    private static String name(AccessibilityNodeInfo n) {
+        CharSequence d = n.getContentDescription();
+        if (d == null || d.toString().trim().isEmpty()) d = n.getText();
+        return d == null ? "" : d.toString().trim();
+    }
+
+    /** The innermost item that has the remote's selection. */
+    private static AccessibilityNodeInfo focused(AccessibilityNodeInfo root) {
+        AccessibilityNodeInfo best = null;
+        long bestArea = Long.MAX_VALUE;
+        ArrayDeque<AccessibilityNodeInfo> q = new ArrayDeque<>();
+        q.add(root);
+        int seen = 0;
+        Rect r = new Rect();
+        while (!q.isEmpty() && seen++ < 3000) {
+            AccessibilityNodeInfo n = q.poll();
+            if (n.isFocused()) {
+                n.getBoundsInScreen(r);
+                long area = (long) r.width() * r.height();
+                if (area > 0 && area < bestArea) { best = n; bestArea = area; }
+            }
+            addChildren(q, n);
+        }
+        return best != null ? best : root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+    }
+
+    /** A remote button press (Android 13+ lets accessibility services send D-pad keys). */
+    private void remote(int action, String what) {
+        boolean ok = Build.VERSION.SDK_INT >= 33 && performGlobalAction(action);
+        Log.i(TAG, "Remote press " + what + ": " + ok);
+    }
+
+    /** Walks the screen for a selectable item whose description or text is {@code desc}. */
+    private static AccessibilityNodeInfo findByDesc(AccessibilityNodeInfo root, String desc, boolean mustBeVisible) {
+        ArrayDeque<AccessibilityNodeInfo> q = new ArrayDeque<>();
+        q.add(root);
+        int seen = 0;
+        while (!q.isEmpty() && seen++ < 3000) {
+            AccessibilityNodeInfo n = q.poll();
+            if ((matches(n.getContentDescription(), desc) || matches(n.getText(), desc))
+                    && (!mustBeVisible || n.isVisibleToUser()) && (n.isClickable() || n.isFocusable())) return n;
+            addChildren(q, n);
+        }
+        return null;
+    }
+
+    private static void addChildren(ArrayDeque<AccessibilityNodeInfo> q, AccessibilityNodeInfo n) {
+        for (int i = 0; i < n.getChildCount(); i++) {
+            AccessibilityNodeInfo child = n.getChild(i);   // null while the screen is changing
+            if (child != null) q.add(child);
+        }
+    }
+
+    private static boolean matches(CharSequence v, String want) {
+        return v != null && v.toString().trim().equalsIgnoreCase(want);
+    }
 
     private final BroadcastReceiver customHome = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
@@ -59,25 +273,17 @@ public final class HomeGuard extends AccessibilityService {
         } catch (RuntimeException e) {
             Log.w(TAG, "custom-home receiver unavailable", e);
         }
+        instance = this;
         Log.i(TAG, "Home button guard connected");
     }
 
     @Override
     protected boolean onKeyEvent(KeyEvent e) {
         if (e.getKeyCode() != KeyEvent.KEYCODE_HOME) return false;
-        if (e.getAction() == KeyEvent.ACTION_DOWN) {
-            if (e.getRepeatCount() == 0) {
-                homeDown = true;
-                longPressSent = false;
-                handler.postDelayed(longPress, LONG_PRESS_MS);
-            }
-            return true;
-        }
         if (e.getAction() == KeyEvent.ACTION_UP) {
-            homeDown = false;
-            handler.removeCallbacks(longPress);
-            if (!longPressSent) openHome("home key");
-            return true;
+            fireHomeUntil = 0;
+            finishInput();
+            openHome("home key");
         }
         return true;
     }
@@ -89,7 +295,12 @@ public final class HomeGuard extends AccessibilityService {
         CharSequence cls = e.getClassName();
         if (pkg == null || cls == null || !FIRE_LAUNCHER.contentEquals(pkg)) return;
         // Only the home screen itself. Fire TV Settings and other screens live in the same package.
-        if (cls.toString().contains("HomeActivity")) openHome("fire home shown");
+        if (!cls.toString().contains("HomeActivity")) return;
+        if (SystemClock.uptimeMillis() < fireHomeUntil) {
+            Log.i(TAG, "Fire TV home asked for; leaving it up");
+            return;
+        }
+        openHome("fire home shown");
     }
 
     // Safety valve: if CleanFrame keeps failing to stay open, stop redirecting for a while
@@ -128,23 +339,13 @@ public final class HomeGuard extends AccessibilityService {
         }
     }
 
-    /** Fire TV's quick menu (normally a long press of Home). */
-    private void openQuickMenu() {
-        try {
-            Intent i = new Intent("com.amazon.tv.action.HOME_LONGPRESSED");
-            i.setPackage("com.amazon.tv.settings.v2");
-            sendBroadcast(i);
-        } catch (RuntimeException ex) {
-            Log.w(TAG, "Quick menu unavailable", ex);
-            Launch.settings(this);
-        }
-    }
-
     @Override
     public void onInterrupt() {}
 
     @Override
     public void onDestroy() {
+        if (instance == this) instance = null;
+        handler.removeCallbacksAndMessages(null);
         try { unregisterReceiver(customHome); } catch (RuntimeException ignored) {}
         super.onDestroy();
     }

@@ -66,7 +66,8 @@ public final class AppsActivity extends Activity {
         grid.setOnItemClickListener(new AdapterView.OnItemClickListener() {
             @Override public void onItemClick(AdapterView<?> parent, View v, int position, long id) {
                 App app = apps.get(position);
-                Launch.app(AppsActivity.this, app.pkg, app.label);
+                if (FIRE_HOME.equals(app.pkg)) HomeGuard.openFireHome(AppsActivity.this);
+                else Launch.app(AppsActivity.this, app.pkg, app.label);
             }
         });
         column.addView(grid, new LinearLayout.LayoutParams(-1, -1));
@@ -74,8 +75,19 @@ public final class AppsActivity extends Activity {
         grid.requestFocus();
     }
 
+    /** First tile: Amazon's own home screen, until the next press of Home. */
+    private static final String FIRE_HOME = "fire-home";
+
     private void load() {
         PackageManager pm = getPackageManager();
+        App fire = new App();
+        fire.pkg = FIRE_HOME;
+        fire.label = "Fire TV home";
+        try {
+            fire.icon = pm.getApplicationIcon("com.amazon.tv.launcher");
+        } catch (PackageManager.NameNotFoundException e) {
+            fire.icon = getDrawable(R.drawable.ic_apps);
+        }
         Set<String> seen = new HashSet<String>();
         String[] categories = {Intent.CATEGORY_LEANBACK_LAUNCHER, Intent.CATEGORY_LAUNCHER};
         for (String category : categories) {
@@ -98,6 +110,7 @@ public final class AppsActivity extends Activity {
         Collections.sort(apps, new Comparator<App>() {
             @Override public int compare(App x, App y) { return collator.compare(x.label, y.label); }
         });
+        apps.add(0, fire);
     }
 
     /** Fire TV system plumbing that shows up as "apps" but isn't useful from a home screen. */

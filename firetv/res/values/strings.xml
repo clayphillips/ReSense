@@ -2,6 +2,6 @@
 <resources>
     <string name="app_name">CleanFrame</string>
     <string name="guard_name">CleanFrame Home button</string>
-    <string name="guard_description">Opens CleanFrame when you press Home on the remote. Turn this off to get the Fire TV home screen back.</string>
+    <string name="guard_description">Opens CleanFrame when you press Home on the remote, and switches to HDMI inputs for CleanFrame\'s tiles. Turn this off to get the Fire TV home screen back.</string>
     <string name="art_mode">CleanFrame Art Mode</string>
 </resources>

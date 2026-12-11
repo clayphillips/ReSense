@@ -4,7 +4,7 @@ A Fire TV version of CleanFrame, built for a Hisense 43" QD65 (43QD65SFC, Fire O
 
 | Tile | What it does |
 | --- | --- |
-| **Apple TV** | Opens the Apple TV app (or its Appstore page if it isn't installed). |
+| **Apple TV** | Switches the TV to HDMI 1, where the Apple TV box is plugged in. |
 | **YouTube TV** | Opens YouTube TV. |
 | **Art Mode** | Hides the home screen and leaves only the art. Any button brings it back. The same art is the home screen's background and the TV's screensaver. |
 | **Screen Share** | Steps for iPhone (AirPlay) and Windows (Windows + K / Miracast), with this TV's name. |
@@ -31,7 +31,7 @@ This is separate from the Tizen app in `app/`. It reuses that app's photographs,
 | Art only | Left / Right | Previous / next picture |
 | Art only | Any other button | Show the home screen again |
 | Any app | Home | Back to CleanFrame |
-| Any app | Hold Home | Fire TV quick menu (Settings, Display Mirroring, Sleep…) |
+| Apps screen | Fire TV home | Amazon's own home screen, until you next press Home |
 
 ## Build
 
@@ -61,7 +61,9 @@ adb shell settings put secure enabled_accessibility_services com.cleanframe.fire
 adb shell settings put secure accessibility_enabled 1
 ```
 
-`HomeGuard` is an accessibility service. On a short press of Home it opens CleanFrame. A long press still opens Fire TV's quick menu. If anything shows Fire TV's own home screen (power-on, an update), it switches to CleanFrame. Nothing of Amazon's is disabled or removed. If CleanFrame fails to open four times within 8 seconds, it stops redirecting for 5 minutes, so the TV stays usable.
+`HomeGuard` is an accessibility service. A press of Home opens CleanFrame. Holding Home does too: Fire OS keeps its quick menu for system apps only, so Settings lives on the gear icon. If anything shows Fire TV's own home screen (power-on, an update), it switches to CleanFrame. Nothing of Amazon's is disabled or removed. If CleanFrame fails to open four times within 8 seconds, it stops redirecting for 5 minutes, so the TV stays usable.
+
+**Switching inputs.** Fire OS lets only Amazon's own apps change the TV input (the Live TV, input-preference and input-switch routes all require Amazon's signature). So the Apple TV tile asks `HomeGuard` to do what the remote would: open Fire TV home, move to **Inputs**, press OK, move to **HDMI1**, press OK. It reads what is selected after each press and sends D-pad presses through `performGlobalAction` (Android 13+). It takes about 3–5 seconds, with Fire TV home visible meanwhile. If it can't finish within 25 seconds, it leaves Fire TV home up and asks you to pick the input. Keys sent with `adb shell input keyevent` skip accessibility key filtering, so test the Home button with the real remote.
 
 ### Art Mode as the screensaver
 
@@ -113,9 +115,9 @@ Without a computer: **Settings → Accessibility** and turn off *CleanFrame Home
 ## Screen sharing notes
 
 - **iPhone / Mac:** the TV has Apple's AirPlay receiver built in and is always ready. Control Center → Screen Mirroring → the TV.
-- **Windows:** Fire TV only accepts Miracast while its *Display Mirroring* screen is open (hold Home → Display Mirroring, or the Screen Share tile → Start mirroring). The TV's Wi-Fi is busy while that screen waits, so network adb drops until you leave it (Back, then confirm).
+- **Windows:** Fire TV only accepts Miracast while its *Display Mirroring* screen is open. The Screen Share tile's **Start mirroring** button opens it directly (`com.amazon.miracast.sink/.DisplayMirroringSinkActivity`, which Amazon exports); the quick menu that normally leads there is closed to other apps. Then press Windows + K on the laptop. The TV's Wi-Fi is busy while that screen is up, so network adb drops until you leave it (Back, then confirm).
 
 ## Limits
 
 - Fire OS has no supported way to replace the home screen. An Amazon update could stop `HomeGuard` from working. The TV then just shows the Fire TV home screen again.
-- The Apple TV app has to be installed from the Appstore by the owner (it needs their Amazon account).
+- The Apple TV tile relies on Fire TV home's layout (a nav item named "Inputs" and an input tile named "HDMI1"). A redesign by Amazon could break it; the tile then leaves Fire TV home open so you can pick the input.

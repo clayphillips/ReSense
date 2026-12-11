@@ -171,7 +171,7 @@ public final class HomeActivity extends Activity implements HomeView.Actions, We
     @Override
     public void onTile(int index) {
         switch (index) {
-            case 0: Launch.app(this, Launch.APPLE_TV, "Apple TV"); break;
+            case 0: Launch.hdmi(this, 1, "Apple TV"); break;   // the Apple TV box on HDMI 1
             case 1: Launch.app(this, Launch.YOUTUBE_TV, "YouTube TV"); break;
             case 2: setUiShown(false); break;
             case 3: startActivity(new Intent(this, ShareActivity.class)); break;

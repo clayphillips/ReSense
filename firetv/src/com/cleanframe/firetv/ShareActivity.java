@@ -47,7 +47,7 @@ public final class ShareActivity extends Activity {
                 + "4.  If the TV shows a code, type it on the phone.\n\n"
                 + "To stop, tap Stop Mirroring in Control Center."), weight(0));
         cards.addView(card("Windows laptop",
-                "1.  Select Start mirroring below, then\n      choose Display Mirroring.\n"
+                "1.  Select Start mirroring below.\n"
                 + "2.  On the laptop, press Windows + K.\n"
                 + "3.  Choose " + tv + ".\n\n"
                 + "To stop, press Windows + K and select\nDisconnect, or press Back on the remote."), weight(Screens.px(this, 36)));

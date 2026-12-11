@@ -5,21 +5,23 @@ import android.content.Intent;
 import android.widget.Toast;
 
 /**
- * Gets the TV ready for Windows + K (Miracast). Fire OS keeps its Display Mirroring screen
- * private, so this opens the remote's quick menu (the same as holding Home), where
- * Display Mirroring is one press away.
+ * Gets the TV ready for Windows + K (Miracast). Fire TV only accepts Miracast while its
+ * Display Mirroring screen is open. That screen belongs to Amazon's Miracast receiver, which
+ * lets other apps open it; the quick menu that normally leads there is for system apps only.
  */
 final class Mirroring {
+    static final String SINK = "com.amazon.miracast.sink";
+
     private Mirroring() {}
 
     static void start(Context c) {
-        try {
-            Intent i = new Intent("com.amazon.tv.action.HOME_LONGPRESSED");
-            i.setPackage("com.amazon.tv.settings.v2");
-            c.sendBroadcast(i);
-            Toast.makeText(c, "Choose Display Mirroring, then press Windows + K on the laptop.", Toast.LENGTH_LONG).show();
-        } catch (RuntimeException e) {
-            Toast.makeText(c, "Hold Home on the remote, then choose Display Mirroring.", Toast.LENGTH_LONG).show();
+        Intent i = new Intent(Intent.ACTION_MAIN);
+        i.setClassName(SINK, SINK + ".DisplayMirroringSinkActivity");
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        if (Launch.start(c, i)) {
+            Toast.makeText(c, "Now press Windows + K on the laptop.", Toast.LENGTH_LONG).show();
+        } else {
+            Toast.makeText(c, "Display Mirroring isn't available on this TV.", Toast.LENGTH_LONG).show();
         }
     }
 }
