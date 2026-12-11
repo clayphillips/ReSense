@@ -86,9 +86,49 @@ final class Wallpapers {
         return dir;
     }
 
-    /** Today's seasonal/holiday pictures plus favourites; empty when nothing has been copied to the TV. */
+    /** Which art plays: "auto" (by date), "bundled", "favourites", or a collection folder name. */
+    static final String SOURCE = "artSource";
+
+    static String source(Context c) {
+        return Ui.prefs(c).getString(SOURCE, "auto");
+    }
+
+    /** Pictures in one collection ("favourites" is the art folder itself). */
+    static List<File> collection(Context c, String name) {
+        File art = artFolder(c);
+        if (art == null) return new ArrayList<File>();
+        return Seasons.images("favourites".equals(name) ? art : new File(art, name));
+    }
+
+    /**
+     * The pictures to play: the chosen collection, or today's seasonal/holiday pictures plus
+     * favourites. Empty means the bundled CleanFrame photographs.
+     */
     static List<File> ownerArt(Context c) {
+        String src = source(c);
+        if ("bundled".equals(src)) return new ArrayList<File>();
+        if (!"auto".equals(src)) {
+            List<File> chosen = collection(c, src);
+            if (!chosen.isEmpty()) return chosen;
+        }
         return Seasons.playlist(artFolder(c), java.util.Calendar.getInstance());
+    }
+
+    /** Small decode for picker thumbnails: at least minWidth wide, 16-bit colour. */
+    static Bitmap thumb(File f, int minWidth) {
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inJustDecodeBounds = true;
+        BitmapFactory.decodeFile(f.getAbsolutePath(), o);
+        int sample = 1;
+        while (o.outWidth / (sample * 2) >= minWidth) sample *= 2;
+        BitmapFactory.Options d = new BitmapFactory.Options();
+        d.inSampleSize = sample;
+        d.inPreferredConfig = Bitmap.Config.RGB_565;
+        try {
+            return BitmapFactory.decodeFile(f.getAbsolutePath(), d);
+        } catch (OutOfMemoryError e) {
+            return null;
+        }
     }
 
     /** Decodes an owner image at no more than roughly twice the 1920 x 1080 stage. */

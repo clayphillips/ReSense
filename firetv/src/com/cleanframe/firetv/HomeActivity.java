@@ -26,6 +26,7 @@ public final class HomeActivity extends Activity implements HomeView.Actions, We
     private HomeView view;
     private Weather weather;
     private boolean uiShown = true;
+    private int artVersion;
     private final Handler handler = new Handler(Looper.getMainLooper());
 
     private final Runnable weatherTick = new Runnable() {
@@ -63,6 +64,7 @@ public final class HomeActivity extends Activity implements HomeView.Actions, We
         art.setClockAllowed(false);
         sky.setIconAt(HomeView.WX_ICON_X, HomeView.WX_ICON_Y);
 
+        artVersion = Ui.prefs(this).getInt(ArtView.VERSION, 0);
         weather = new Weather(this, this);
         view.setWeather(weather.cached());
         applySky();
@@ -124,7 +126,7 @@ public final class HomeActivity extends Activity implements HomeView.Actions, We
         view.animate().alpha(show ? 1f : 0f).setDuration(show ? 250 : 600).start();
         art.setGlass(show ? view.dockRect() : null, view.dockRadius());
         art.setClockAllowed(!show);
-        sky.setStrength(show ? 1f : 0.6f, show ? 1f : 0f);
+        sky.setStrength(show ? 1f : 0.85f, show ? 1f : 0f);
         if (show) view.requestFocus();
     }
 
@@ -132,6 +134,11 @@ public final class HomeActivity extends Activity implements HomeView.Actions, We
     protected void onResume() {
         super.onResume();
         hideBars();
+        int v = Ui.prefs(this).getInt(ArtView.VERSION, 0);
+        if (v != artVersion) {
+            artVersion = v;
+            art.reload();
+        }
         art.start();
         sky.start();
         handler.removeCallbacks(ticker);
@@ -175,7 +182,7 @@ public final class HomeActivity extends Activity implements HomeView.Actions, We
     @Override
     public void onControl(int index) {
         switch (index) {
-            case 0: art.step(1); break;
+            case 0: startActivity(new Intent(this, ArtPickerActivity.class)); break;
             case 1: startActivity(new Intent(this, AppsActivity.class)); break;
             case 2: Launch.settings(this); break;
             default: break;

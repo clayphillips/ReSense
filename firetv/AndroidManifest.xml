@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.cleanframe.firetv"
-    android:versionCode="2"
-    android:versionName="0.2.0">
+    android:versionCode="3"
+    android:versionName="0.3.0">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Optional: weather uses the TV's location if this is granted (see README); otherwise it estimates. -->
@@ -27,6 +27,7 @@
         </intent>
         <package android:name="com.apple.atve.amazon.appletv" />
         <package android:name="com.amazon.firetv.youtube.tv" />
+        <package android:name="com.amazon.tv.launcher" />
     </queries>
 
     <application
@@ -55,6 +56,12 @@
 
         <activity
             android:name=".ShareActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:screenOrientation="landscape" />
+
+        <activity
+            android:name=".ArtPickerActivity"
             android:exported="false"
             android:excludeFromRecents="true"
             android:screenOrientation="landscape" />

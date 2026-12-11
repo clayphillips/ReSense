@@ -47,7 +47,15 @@ final class Launch {
         Toast.makeText(c, label + " isn't installed. Install it from the Appstore.", Toast.LENGTH_LONG).show();
     }
 
+    /**
+     * Fire TV Settings. The standard settings action goes through Amazon's home screen on
+     * Fire OS 8 (which HomeGuard would turn back), so open the settings screen itself first.
+     */
     static void settings(Context c) {
+        Intent direct = new Intent(Intent.ACTION_MAIN);
+        direct.setClassName("com.amazon.tv.launcher", "com.amazon.tv.launcher.ui.MainSettingsActivity");
+        direct.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        if (start(c, direct)) return;
         Intent i = new Intent(Settings.ACTION_SETTINGS);
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         if (!start(c, i)) Toast.makeText(c, "Fire TV settings aren't available.", Toast.LENGTH_SHORT).show();

@@ -9,7 +9,13 @@ A Fire TV version of CleanFrame, built for a Hisense 43" QD65 (43QD65SFC, Fire O
 | **Art Mode** | Hides the home screen and leaves only the art. Any button brings it back. The same art is the home screen's background and the TV's screensaver. |
 | **Screen Share** | Steps for iPhone (AirPlay) and Windows (Windows + K / Miracast), with this TV's name. |
 
-The home screen shows the time and live weather over the art. Rain, snow, clouds, sun, fog, stars or lightning move gently across the picture, and an animated icon sits beside the temperature. The three small controls at the top right show the next picture, list all apps, and open Fire TV Settings.
+The home screen shows the time and live weather over the art. The weather sets the mood of the picture and moves across it: drifting layers of cloud, rain with splashes, blowing snow, a sun with turning rays and lens flare, stars and shooting stars at night, rolling fog, and storms with lightning bolts. An animated icon sits beside the temperature.
+
+The three small controls at the top right open the art picker, list all apps, and open Fire TV Settings.
+
+### Choosing art
+
+The art picker shows the collections first: **Automatic** (follows the seasons and holidays), each season and holiday, Favourites, and the CleanFrame photographs. Open a collection to see its pictures. Choose one to show it straight away, or **Play all** to rotate through the collection. The button at the top sets how often the art changes: every 5 minutes, 15 minutes, hour, or never.
 
 Art changes with the calendar: holiday collections around New Year, Valentine's Day, St Patrick's Day, Easter, the Fourth of July, Halloween, Thanksgiving and Christmas, and seasonal ones (winter, spring, summer, autumn) the rest of the year. Each collection mixes high-resolution photographs with public-domain paintings.
 

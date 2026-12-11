@@ -15,7 +15,23 @@ import java.util.List;
  * the rest of the year it is the season's. Empty or missing folders are skipped.
  */
 final class Seasons {
+    /** Collections in the order the art picker lists them, with their display names. */
+    static final String[] ORDER = {
+        "winter", "spring", "summer", "autumn",
+        "newyear", "valentines", "stpatricks", "easter", "july4", "halloween", "thanksgiving", "christmas"
+    };
+    static final String[] LABELS = {
+        "Winter", "Spring", "Summer", "Autumn",
+        "New Year", "Valentine's Day", "St Patrick's Day", "Easter", "Fourth of July", "Halloween", "Thanksgiving", "Christmas"
+    };
+
     private Seasons() {}
+
+    static String label(String name) {
+        for (int i = 0; i < ORDER.length; i++) if (ORDER[i].equals(name)) return LABELS[i];
+        if (name.isEmpty()) return name;
+        return Character.toUpperCase(name.charAt(0)) + name.substring(1);
+    }
 
     /** The holiday collection for this date, or null. */
     static String holiday(Calendar d) {

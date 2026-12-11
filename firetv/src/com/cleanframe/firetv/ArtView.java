@@ -25,7 +25,14 @@ import java.util.List;
  * matches whatever art is showing.
  */
 final class ArtView extends View {
-    static final long[] INTERVALS = {5 * 60000L, 15 * 60000L, 60 * 60000L};
+    /** How often the art changes; 0 means it stays on the chosen picture. */
+    static final long[] INTERVALS = {5 * 60000L, 15 * 60000L, 60 * 60000L, 0L};
+    static final String VERSION = "artVersion";
+
+    static String intervalLabel(long ms) {
+        if (ms <= 0) return "Stays on this picture";
+        return "Changes every " + (ms >= 3600000 ? "hour" : (ms / 60000) + " minutes");
+    }
     private static final long FADE = 2500;
     private static final int GLASS_W = 240, GLASS_H = 135;
 
@@ -128,6 +135,13 @@ final class ArtView extends View {
         handler.removeCallbacks(minute);
     }
 
+    /** The art picker changed the collection or picture: start showing it now. */
+    void reload() {
+        interval = Ui.prefs(getContext()).getLong("artInterval", INTERVALS[1]);
+        loadPlaylist();
+        show(index, true);
+    }
+
     void step(int delta) {
         reloadIfNewDay();
         show(index + delta, true);
@@ -144,7 +158,7 @@ final class ArtView extends View {
         while (i < INTERVALS.length && INTERVALS[i] != interval) i++;
         interval = INTERVALS[(i + 1) % INTERVALS.length];
         Ui.prefs(getContext()).edit().putLong("artInterval", interval).apply();
-        flash("Changes every " + (interval >= 3600000 ? "hour" : (interval / 60000) + " minutes"));
+        flash(intervalLabel(interval));
         schedule();
     }
 
@@ -157,7 +171,7 @@ final class ArtView extends View {
 
     private void schedule() {
         handler.removeCallbacks(advance);
-        handler.postDelayed(advance, interval);
+        if (interval > 0) handler.postDelayed(advance, interval);
     }
 
     private void show(int i, final boolean announce) {
