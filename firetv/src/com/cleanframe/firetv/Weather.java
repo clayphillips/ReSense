@@ -53,16 +53,18 @@ final class Weather {
         running = true;
         new Thread(new Runnable() {
             @Override public void run() {
-                String line = null;
+                String[] r = null;
                 try {
                     double[] ll = location();
-                    if (ll != null) line = fetch(ll[0], ll[1]);
+                    if (ll != null) r = fetch(ll[0], ll[1]);
                 } catch (Exception e) {
                     Log.w(TAG, "weather unavailable: " + e);
                 }
                 running = false;
-                if (line == null) return;
-                Ui.prefs(context).edit().putString("wxLine", line).putLong("wxAt", System.currentTimeMillis()).apply();
+                if (r == null) return;
+                String line = r[0];
+                Ui.prefs(context).edit().putString("wxLine", line).putLong("wxAt", System.currentTimeMillis())
+                        .putInt("wxCode", Integer.parseInt(r[1])).putBoolean("wxDay", "1".equals(r[2])).apply();
                 final String out = line;
                 main.post(new Runnable() {
                     @Override public void run() { listener.onWeather(out); }
@@ -161,7 +163,8 @@ final class Weather {
         return null;
     }
 
-    private static String fetch(double lat, double lon) throws Exception {
+    /** {line, WMO code, 1 if daytime}. */
+    private static String[] fetch(double lat, double lon) throws Exception {
         boolean fahrenheit = "US".equals(Locale.getDefault().getCountry()) || Locale.getDefault().getCountry().isEmpty();
         String url = String.format(Locale.US,
                 "https://api.open-meteo.com/v1/forecast?latitude=%.3f&longitude=%.3f"
@@ -171,7 +174,9 @@ final class Weather {
         JSONObject j = get(url);
         JSONObject cur = j.getJSONObject("current");
         int temp = (int) Math.round(cur.getDouble("temperature_2m"));
-        String sky = describe(cur.optInt("weather_code", -1), cur.optInt("is_day", 1) == 1);
+        int code = cur.optInt("weather_code", -1);
+        int isDay = cur.optInt("is_day", 1);
+        String sky = describe(code, isDay == 1);
         String line = temp + "°  " + sky;
         JSONObject daily = j.optJSONObject("daily");
         if (daily != null) {
@@ -181,7 +186,7 @@ final class Weather {
                 line += "   H " + Math.round(hi.getDouble(0)) + "°  L " + Math.round(lo.getDouble(0)) + "°";
             }
         }
-        return line;
+        return new String[]{line, String.valueOf(code), String.valueOf(isDay)};
     }
 
     /** WMO weather codes, as Open-Meteo reports them. */

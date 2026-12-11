@@ -2,12 +2,10 @@ package com.cleanframe.firetv;
 
 import android.animation.ValueAnimator;
 import android.content.Context;
-import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
-import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
@@ -57,10 +55,8 @@ final class HomeView extends View {
     private final RectF to = new RectF();
     private ValueAnimator slide;
 
-    private Bitmap photo, glass;
-    private Rect photoSrc;
-    private final Rect glassSrc = new Rect();
-    private final RectF full = new RectF(0, 0, Ui.STAGE_W, Ui.STAGE_H);
+    /** Where the animated weather icon sits (stage units); the text starts to its right. */
+    static final float WX_ICON_X = 170, WX_ICON_Y = 168, WX_TEXT_X = 218;
 
     /** 0..3 are dock tiles; 4..6 are the top-right controls. */
     private int focus = 0;
@@ -95,15 +91,13 @@ final class HomeView extends View {
         tick();
     }
 
-    void setWallpaper(Bitmap photo, Bitmap glass) {
-        this.photo = photo;
-        this.glass = glass;
-        photoSrc = photo == null ? null : Wallpapers.crop(photo, 16f / 9f);
-        if (glass != null) {
-            float sx = glass.getWidth() / Ui.STAGE_W, sy = glass.getHeight() / Ui.STAGE_H;
-            glassSrc.set(Math.round(dock.left * sx), Math.round(dock.top * sy), Math.round(dock.right * sx), Math.round(dock.bottom * sy));
-        }
-        invalidate();
+    /** The dock outline on the stage, for the art view's frosted glass. */
+    RectF dockRect() {
+        return dock;
+    }
+
+    float dockRadius() {
+        return DOCK_R;
     }
 
     void setWeather(String line) {
@@ -215,10 +209,7 @@ final class HomeView extends View {
         c.save();
         c.scale(s, getHeight() / Ui.STAGE_H);
 
-        // Photograph.
-        if (photo != null) c.drawBitmap(photo, photoSrc, full, paint);
-        else c.drawColor(0xFF1B2226);
-
+        // The art (and its frosted dock glass) is drawn by ArtView underneath this view.
         // A soft scrim behind the clock and controls.
         paint.setShader(new LinearGradient(0, 0, 0, 320, 0x4D000000, 0x00000000, Shader.TileMode.CLAMP));
         c.drawRect(0, 0, Ui.STAGE_W, 320, paint);
@@ -226,7 +217,7 @@ final class HomeView extends View {
 
         // Clock.
         c.drawText(time, 142, 126, clockPaint);
-        if (!weather.isEmpty()) c.drawText(weather, 144, 178, weatherPaint);
+        if (!weather.isEmpty()) c.drawText(weather, WX_TEXT_X, 179, weatherPaint);
 
         // Top-right controls.
         for (int i = 0; i < 3; i++) {
@@ -238,12 +229,12 @@ final class HomeView extends View {
             drawIcon(c, controls[i], CONTROL_X[i], CONTROL_Y, 34, f ? 255 : 225);
         }
 
-        // Frosted dock: the pre-rendered glass field, clipped to the dock shape.
+        // Frosted dock: ArtView has drawn a blurred copy of the art here; add the veil.
         c.save();
         c.clipPath(dockPath);
-        if (glass != null) c.drawBitmap(glass, glassSrc, dock, paint);
-        paint.setColor(0x14FFFFFF);
+        paint.setShader(new LinearGradient(0, dock.top, 0, dock.bottom, 0x24FFFFFF, 0x33000000, Shader.TileMode.CLAMP));
         c.drawRect(dock, paint);
+        paint.setShader(null);
         c.restore();
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(1.5f);

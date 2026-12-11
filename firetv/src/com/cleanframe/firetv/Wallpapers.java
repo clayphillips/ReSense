@@ -86,20 +86,9 @@ final class Wallpapers {
         return dir;
     }
 
+    /** Today's seasonal/holiday pictures plus favourites; empty when nothing has been copied to the TV. */
     static List<File> ownerArt(Context c) {
-        List<File> out = new ArrayList<File>();
-        File dir = artFolder(c);
-        if (dir == null) return out;
-        File[] files = dir.listFiles();
-        if (files == null) return out;
-        for (File f : files) {
-            String n = f.getName().toLowerCase();
-            if (f.isFile() && (n.endsWith(".jpg") || n.endsWith(".jpeg") || n.endsWith(".png") || n.endsWith(".webp"))) {
-                out.add(f);
-            }
-        }
-        Collections.sort(out);
-        return out;
+        return Seasons.playlist(artFolder(c), java.util.Calendar.getInstance());
     }
 
     /** Decodes an owner image at no more than roughly twice the 1920 x 1080 stage. */

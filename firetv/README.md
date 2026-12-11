@@ -6,10 +6,12 @@ A Fire TV version of CleanFrame, built for a Hisense 43" QD65 (43QD65SFC, Fire O
 | --- | --- |
 | **Apple TV** | Opens the Apple TV app (or its Appstore page if it isn't installed). |
 | **YouTube TV** | Opens YouTube TV. |
-| **Art Mode** | Full-screen photographs with a slow cross-fade and a small clock. Also the TV's screensaver. |
+| **Art Mode** | Hides the home screen and leaves only the art. Any button brings it back. The same art is the home screen's background and the TV's screensaver. |
 | **Screen Share** | Steps for iPhone (AirPlay) and Windows (Windows + K / Miracast), with this TV's name. |
 
-The home screen also shows the time and live weather. The three small controls at the top right change the photograph, list all apps, and open Fire TV Settings.
+The home screen shows the time and live weather over the art. Rain, snow, clouds, sun, fog, stars or lightning move gently across the picture, and an animated icon sits beside the temperature. The three small controls at the top right show the next picture, list all apps, and open Fire TV Settings.
+
+Art changes with the calendar: holiday collections around New Year, Valentine's Day, St Patrick's Day, Easter, the Fourth of July, Halloween, Thanksgiving and Christmas, and seasonal ones (winter, spring, summer, autumn) the rest of the year. Each collection mixes high-resolution photographs with public-domain paintings.
 
 This is separate from the Tizen app in `app/`. It reuses that app's photographs, pre-rendered glass and Geist font at build time. It is plain Java with no libraries, built without Gradle.
 
@@ -18,12 +20,12 @@ This is separate from the Tizen app in `app/`. It reuses that app's photographs,
 | Where | Button | Action |
 | --- | --- | --- |
 | Home | Arrows, OK | Move, open |
-| Home | Menu (☰) | Next photograph |
+| Home | Back | Hide the home screen (art only) |
+| Home | Menu (☰) | Keep the home screen on, or hide it after a minute idle |
+| Art only | Left / Right | Previous / next picture |
+| Art only | Any other button | Show the home screen again |
 | Any app | Home | Back to CleanFrame |
 | Any app | Hold Home | Fire TV quick menu (Settings, Display Mirroring, Sleep…) |
-| Art Mode | Left / Right | Previous / next picture |
-| Art Mode | OK | Clock on/off |
-| Art Mode | Up / Down / Menu | Change every 5 min → 15 min → hour |
 
 ## Build
 
@@ -63,16 +65,25 @@ adb shell settings put secure screensaver_components com.cleanframe.firetv/com.c
 
 It starts after the TV's normal idle time (`screen_off_timeout`, 5 minutes by default).
 
-### Your own art
+### Seasonal and holiday art
 
-Copy pictures (JPG, PNG or WebP) into the app's art folder. Art Mode then shows those instead of the bundled photographs:
+Art lives on the TV in the app's art folder, one subfolder per collection: `winter`, `spring`, `summer`, `autumn`, `newyear`, `valentines`, `stpatricks`, `easter`, `july4`, `halloween`, `thanksgiving`, `christmas`. During a holiday Art Mode shows that holiday's pictures, then the season's. Pictures placed directly in `art/` are favourites and always included. Until any art is copied over, it uses the fifteen bundled CleanFrame photographs.
+
+Holiday dates: New Year Dec 27–Jan 3, Christmas Dec 1–26, Valentine's Feb 7–14, St Patrick's Mar 10–17, Easter week, Fourth of July Jun 28–Jul 5, Halloween Oct 15–31, and Thanksgiving week.
+
+`firetv/tools/fetch_art.py` collects art from Wikimedia Commons. It keeps only public-domain and Creative Commons pictures and records each one's author and licence in `CREDITS.md`:
 
 ```sh
-adb shell mkdir -p /sdcard/Android/data/com.cleanframe.firetv/files/art
-adb push my-painting.jpg /sdcard/Android/data/com.cleanframe.firetv/files/art/
+python firetv/tools/fetch_art.py scout              # small previews of candidates, to review
+python firetv/tools/fetch_art.py pick winter 1 4 7  # 4K downloads of the ones you like
+adb push .local/firetv/art/. /sdcard/Android/data/com.cleanframe.firetv/files/art/
 ```
 
+Your own pictures (JPG, PNG or WebP) work the same way: push them into a collection's folder, or straight into `art/`.
+
 ### Weather
+
+To preview an animation, pass a weather code: `adb shell am start -n com.cleanframe.firetv/.HomeActivity --ei wxcode 63` (rain; 73 snow, 0 clear, 2 partly cloudy, 3 cloudy, 45 fog, 95 storm). Use `--ei wxcode -1` to go back to the live weather.
 
 Current conditions and today's high/low come from [Open-Meteo](https://open-meteo.com), which needs no account or key. They refresh every 15 minutes while the home screen is open. Location is chosen in this order:
 
