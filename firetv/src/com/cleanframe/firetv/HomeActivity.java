@@ -126,7 +126,14 @@ public final class HomeActivity extends Activity implements HomeView.Actions, We
         view.animate().alpha(show ? 1f : 0f).setDuration(show ? 250 : 600).start();
         art.setGlass(show ? view.dockRect() : null, view.dockRadius());
         art.setClockAllowed(!show);
-        sky.setStrength(show ? 1f : 0.85f, show ? 1f : 0f);
+        art.setMatte(!show, true);
+        Ui.artBrightness(getWindow(), !show);
+        // Art Mode is just the art: the weather fades out and stops animating.
+        sky.animate().cancel();
+        if (show) { sky.start(); sky.animate().alpha(1f).setDuration(250).start(); }
+        else sky.animate().alpha(0f).setDuration(600).withEndAction(new Runnable() {
+            @Override public void run() { if (!uiShown) sky.stop(); }
+        }).start();
         if (show) view.requestFocus();
     }
 
@@ -140,7 +147,7 @@ public final class HomeActivity extends Activity implements HomeView.Actions, We
             art.reload();
         }
         art.start();
-        sky.start();
+        if (uiShown) sky.start();
         handler.removeCallbacks(ticker);
         ticker.run();
         handler.removeCallbacks(weatherTick);

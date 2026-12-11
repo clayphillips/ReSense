@@ -70,4 +70,19 @@ final class Ui {
         int m = now.get(java.util.Calendar.MINUTE);
         return h + ":" + (m < 10 ? "0" : "") + m;
     }
+
+    /** Art Mode turns the screen down (less power, gentler on the panel); home restores it. */
+    static final float ART_BRIGHTNESS = 0.7f;   // share of the TV's own brightness setting
+    static void artBrightness(android.view.Window w, boolean art) {
+        if (w == null) return;
+        android.view.WindowManager.LayoutParams lp = w.getAttributes();
+        float level = 0.75f;
+        try {
+            level = android.provider.Settings.System.getInt(w.getContext().getContentResolver(),
+                    android.provider.Settings.System.SCREEN_BRIGHTNESS) / 255f;
+        } catch (Exception ignored) { }
+        lp.screenBrightness = art ? Math.max(0.15f, level * ART_BRIGHTNESS)
+                : android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
+        w.setAttributes(lp);
+    }
 }

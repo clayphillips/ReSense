@@ -13,7 +13,9 @@ public final class ArtDream extends DreamService {
         setFullscreen(true);
         setScreenBright(true);
         art = new ArtView(this);
+        art.setMatte(true, false);
         setContentView(art);
+        Ui.artBrightness(getWindow(), true);
     }
 
     @Override

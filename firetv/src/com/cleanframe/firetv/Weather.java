@@ -22,7 +22,9 @@ import org.json.JSONObject;
  *
  * Location, in order: a place the owner set (see README), the TV's own location service if
  * it has a fix and the permission was granted, then an estimate from the internet connection.
- * The location is remembered for a day; the weather refreshes every 15 minutes.
+ * The location is remembered for a day; the weather refreshes every 15 minutes. Conditions come
+ * from the nearest National Weather Service station's latest reading when there is a recent one,
+ * otherwise from Open-Meteo's forecast model (which also gives the day's high and low).
  */
 final class Weather {
     interface Listener {
@@ -176,17 +178,96 @@ final class Weather {
         int temp = (int) Math.round(cur.getDouble("temperature_2m"));
         int code = cur.optInt("weather_code", -1);
         int isDay = cur.optInt("is_day", 1);
+        // Prefer what a nearby weather station actually measured over the model's estimate.
+        double[] obs = observed(lat, lon);
+        String said = null;
+        if (obs != null) {
+            code = (int) obs[0];
+            said = lastObservation;
+            if (!Double.isNaN(obs[1])) temp = (int) Math.round(fahrenheit ? obs[1] * 9 / 5 + 32 : obs[1]);
+        }
         String sky = describe(code, isDay == 1);
+        // Keep the station's own words for in-between skies ("Mostly cloudy", "Light rain").
+        if (said != null && code >= 2 && said.length() < 24) {
+            sky = said.substring(0, 1).toUpperCase(Locale.US) + said.substring(1).toLowerCase(Locale.US);
+        }
         String line = temp + "°  " + sky;
         JSONObject daily = j.optJSONObject("daily");
         if (daily != null) {
             JSONArray hi = daily.optJSONArray("temperature_2m_max");
             JSONArray lo = daily.optJSONArray("temperature_2m_min");
             if (hi != null && lo != null && hi.length() > 0 && lo.length() > 0) {
-                line += "   H " + Math.round(hi.getDouble(0)) + "°  L " + Math.round(lo.getDouble(0)) + "°";
+                // The measured temperature can beat the forecast's high or low; keep them consistent.
+                long h = Math.max(Math.round(hi.getDouble(0)), temp), l = Math.min(Math.round(lo.getDouble(0)), temp);
+                line += "   H " + h + "°  L " + l + "°";
             }
         }
         return new String[]{line, String.valueOf(code), String.valueOf(isDay)};
+    }
+
+    private static final long OBS_MAX_AGE = 2 * 3600000L;
+    private static String stationsFor;
+    private static JSONArray stations;
+    private static volatile String lastObservation;
+
+    /**
+     * {WMO-style code, temperature in C or NaN} from the latest reading at the nearest
+     * National Weather Service station that has a recent one (US only), or null.
+     */
+    private static double[] observed(double lat, double lon) {
+        try {
+            String key = String.format(Locale.US, "%.4f,%.4f", lat, lon);
+            if (!key.equals(stationsFor) || stations == null) {
+                JSONObject pt = get("https://api.weather.gov/points/" + key);
+                String url = pt.getJSONObject("properties").getString("observationStations");
+                stations = get(url).getJSONArray("features");
+                stationsFor = key;
+            }
+            for (int i = 0; i < Math.min(5, stations.length()); i++) {
+                String id = stations.getJSONObject(i).getJSONObject("properties").getString("stationIdentifier");
+                JSONObject o;
+                try {
+                    o = get("https://api.weather.gov/stations/" + id + "/observations/latest").getJSONObject("properties");
+                } catch (Exception e) {
+                    continue;
+                }
+                String text = o.optString("textDescription", "");
+                if (text.isEmpty() || "null".equals(text)) continue;
+                long at = java.time.OffsetDateTime.parse(o.getString("timestamp")).toInstant().toEpochMilli();
+                if (System.currentTimeMillis() - at > OBS_MAX_AGE) continue;
+                int code = codeFor(text);
+                if (code < 0) continue;
+                JSONObject t = o.optJSONObject("temperature");
+                double c = t == null || t.isNull("value") ? Double.NaN : t.getDouble("value");
+                Log.i(TAG, "observed at " + id + ": " + text);
+                lastObservation = text;
+                return new double[]{code, c};
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "station reading unavailable: " + e);
+        }
+        return null;
+    }
+
+    /** The weather station's words, as the nearest WMO code the animations understand. */
+    static int codeFor(String text) {
+        String t = text.toLowerCase(Locale.US);
+        boolean heavy = t.contains("heavy");
+        if (t.contains("thunder")) return t.contains("hail") ? 96 : 95;
+        if (t.contains("freezing rain") || t.contains("ice pellets") || t.contains("sleet")) return 66;
+        if (t.contains("freezing drizzle")) return 56;
+        if (t.contains("snow shower")) return 85;
+        if (t.contains("snow") || t.contains("flurr")) return heavy ? 75 : 73;
+        if (t.contains("drizzle")) return 53;
+        if (t.contains("shower")) return heavy ? 82 : 80;
+        if (t.contains("rain")) return heavy ? 65 : 61;
+        if (t.contains("fog") || t.contains("mist") || t.contains("haze") || t.contains("smoke")) return 45;
+        if (t.contains("overcast")) return 3;
+        if (t.contains("mostly cloudy") || t.contains("partly")) return 2;   // sun still gets through
+        if (t.contains("mostly clear") || t.contains("mostly sunny")) return 1;
+        if (t.contains("cloudy")) return 3;
+        if (t.contains("clear") || t.contains("sunny") || t.contains("fair")) return 0;
+        return -1;
     }
 
     /** WMO weather codes, as Open-Meteo reports them. */
@@ -218,8 +299,8 @@ final class Weather {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setConnectTimeout(8000);
         c.setReadTimeout(8000);
-        c.setRequestProperty("User-Agent", "CleanFrame-FireTV/0.1");
-        c.setRequestProperty("Accept", "application/json");
+        c.setRequestProperty("User-Agent", "CleanFrame-FireTV/0.5 (github.com/clayphillips/CleanFrame)");
+        c.setRequestProperty("Accept", url.contains("api.weather.gov") ? "application/geo+json" : "application/json");
         try {
             if (c.getResponseCode() != 200) throw new java.io.IOException("HTTP " + c.getResponseCode() + " from " + new URL(url).getHost());
             BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream(), "UTF-8"));

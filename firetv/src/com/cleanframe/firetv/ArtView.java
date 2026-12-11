@@ -2,7 +2,12 @@ package com.cleanframe.firetv;
 
 import android.content.Context;
 import android.graphics.Bitmap;
+import android.graphics.BitmapShader;
 import android.graphics.Canvas;
+import android.graphics.ColorMatrix;
+import android.graphics.ColorMatrixColorFilter;
+import android.graphics.RadialGradient;
+import android.graphics.Shader;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Rect;
@@ -14,6 +19,7 @@ import android.view.View;
 import java.io.File;
 import java.util.Calendar;
 import java.util.List;
+import java.util.Random;
 
 /**
  * The art slideshow: one picture at a time, full screen, changing slowly with a long cross-fade.
@@ -54,6 +60,16 @@ final class ArtView extends View {
     private long interval;
     private volatile int loadToken;
     private int playlistDay = -1;
+
+    // Painting look for Art Mode: softer colour and contrast, a faint canvas grain and a
+    // gentle vignette, eased in and out so the change is never abrupt.
+    private static final long MATTE_FADE = 1500;
+    private final Paint grainPaint = new Paint();
+    private final Paint vignettePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private float matteFrom, matteTo;
+    private long matteStart = -1;
+    private float matteApplied = -1;
+    private int vignetteW, vignetteH;
 
     private RectF glassStage;
     private float glassRadius;
@@ -120,6 +136,66 @@ final class ArtView extends View {
         glassStage = stage;
         glassRadius = radius;
         invalidate();
+    }
+
+    /** Art Mode on: the picture eases into a matte, painting-like look. */
+    void setMatte(boolean on, boolean animate) {
+        float now = matte();
+        matteFrom = animate ? now : (on ? 1f : 0f);
+        matteTo = on ? 1f : 0f;
+        matteStart = animate ? SystemClock.uptimeMillis() : -1;
+        invalidate();
+    }
+
+    private float matte() {
+        if (matteStart < 0) return matteTo;
+        float t = Math.min(1f, (SystemClock.uptimeMillis() - matteStart) / (float) MATTE_FADE);
+        t = t * t * (3 - 2 * t);
+        return matteFrom + (matteTo - matteFrom) * t;
+    }
+
+    /** Less saturation and contrast, lifted blacks and a slightly warm, dimmer tone. */
+    private void applyMatte(float m) {
+        if (m == matteApplied) return;
+        matteApplied = m;
+        if (m <= 0f) { paint.setColorFilter(null); return; }
+        ColorMatrix cm = new ColorMatrix();
+        cm.setSaturation(1f - 0.28f * m);
+        float c = 1f - 0.16f * m;           // contrast around mid grey
+        float k = 1f - 0.10f * m;           // overall level
+        float lift = (1f - c) * 128f * k + 8f * m;
+        cm.postConcat(new ColorMatrix(new float[]{
+                c * k * (1f + 0.03f * m), 0, 0, 0, lift + 4f * m,
+                0, c * k, 0, 0, lift,
+                0, 0, c * k * (1f - 0.06f * m), 0, lift - 3f * m,
+                0, 0, 0, 1, 0}));
+        paint.setColorFilter(new ColorMatrixColorFilter(cm));
+    }
+
+    /** A small tile of soft noise with a faint woven texture, repeated over the picture. */
+    private void ensureTexture(int w, int h) {
+        if (grainPaint.getShader() == null) {
+            int n = 192;
+            int[] px = new int[n * n];
+            Random r = new Random(7);
+            for (int y = 0; y < n; y++) {
+                for (int x = 0; x < n; x++) {
+                    float weave = (float) (Math.sin(x * 1.9) * Math.sin(y * 1.9)) * 0.35f;
+                    float v = (float) r.nextGaussian() * 0.5f + weave;
+                    int g = v > 0 ? 255 : 0;
+                    int a = Math.min(255, Math.round(Math.abs(v) * 90));
+                    px[y * n + x] = (a << 24) | (g << 16) | (g << 8) | g;
+                }
+            }
+            Bitmap tile = Bitmap.createBitmap(px, n, n, Bitmap.Config.ARGB_8888);
+            grainPaint.setShader(new BitmapShader(tile, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT));
+        }
+        if (w != vignetteW || h != vignetteH) {
+            vignetteW = w; vignetteH = h;
+            float rad = (float) Math.hypot(w, h) * 0.62f;
+            vignettePaint.setShader(new RadialGradient(w / 2f, h / 2f, rad,
+                    new int[]{0x00000000, 0x00000000, 0x73000000}, new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
+        }
     }
 
     void start() {
@@ -229,6 +305,8 @@ final class ArtView extends View {
             t = t * t * (3 - 2 * t);
         }
         boolean fading = previous != null && t < 1f && !previous.isRecycled();
+        float m = matte();
+        applyMatte(m);
         if (fading) {
             paint.setAlpha(255);
             c.drawBitmap(previous, previousSrc, dst, paint);
@@ -238,6 +316,16 @@ final class ArtView extends View {
             c.drawBitmap(current, currentSrc, dst, paint);
             paint.setAlpha(255);
         }
+        paint.setColorFilter(null);
+        matteApplied = -1;
+        if (m > 0f && current != null) {
+            ensureTexture(getWidth(), getHeight());
+            grainPaint.setAlpha(Math.round(70 * m));
+            c.drawRect(dst, grainPaint);
+            vignettePaint.setAlpha(Math.round(255 * m));
+            c.drawRect(dst, vignettePaint);
+        }
+        if (matteStart >= 0 && m != matteTo) postInvalidateOnAnimation();
 
         float s = getWidth() / Ui.STAGE_W;
         if (glassStage != null && currentGlass != null) {
@@ -267,7 +355,10 @@ final class ArtView extends View {
         if (showClock && clockAllowed) {
             c.save();
             c.scale(s, s);
-            c.drawText(Ui.clock(Calendar.getInstance()), Ui.STAGE_W - 96, getHeight() / s - 84, clockPaint);
+            Calendar now = Calendar.getInstance();
+            int mins = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE);
+            float dx = (mins * 7) % 25 - 12, dy = (mins * 11) % 17 - 8;   // small drift: nothing stays put
+            c.drawText(Ui.clock(now), Ui.STAGE_W - 96 + dx, getHeight() / s - 84 + dy, clockPaint);
             c.restore();
         }
         if (caption != null && SystemClock.uptimeMillis() < captionUntil) {
