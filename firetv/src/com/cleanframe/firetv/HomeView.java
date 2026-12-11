@@ -33,11 +33,15 @@ final class HomeView extends View {
     private static final int[] CONTROLS = {R.drawable.ic_wallpaper, R.drawable.ic_apps, R.drawable.ic_settings};
 
     // Stage geometry, in 1920 x 1080 units.
-    private static final float TILE_W = 288, TILE_H = 204, GAP = 8, PAD = 14, DOCK_R = 40, TILE_R = 28;
+    /** Size of the dock relative to the original CleanFrame design (1.0 = 288 x 204 tiles). */
+    private static final float DOCK_SCALE = 0.8f;
+    private static final float S = DOCK_SCALE;
+    private static final float TILE_W = 288 * S, TILE_H = 204 * S, GAP = 8 * S, PAD = 14 * S, DOCK_R = 40 * S, TILE_R = 28 * S;
     private static final float DOCK_W = 4 * TILE_W + 3 * GAP + 2 * PAD;
     private static final float DOCK_X = (Ui.STAGE_W - DOCK_W) / 2f;
-    private static final float DOCK_Y = 676;
     private static final float DOCK_H = TILE_H + 2 * PAD;
+    private static final float DOCK_BOTTOM = 908;   // keeps the dock's bottom edge where it always was
+    private static final float DOCK_Y = DOCK_BOTTOM - DOCK_H;
     private static final float[] CONTROL_X = {1606, 1686, 1766};
     private static final float CONTROL_Y = 104;
 
@@ -74,7 +78,7 @@ final class HomeView extends View {
         text.setColor(Ui.INK);
         text.setTypeface(Ui.face(c, 500));
         text.setTextAlign(Paint.Align.CENTER);
-        text.setTextSize(34);
+        text.setTextSize(34 * S);
         clockPaint.setColor(Ui.INK);
         clockPaint.setTypeface(Ui.face(c, 500));
         clockPaint.setTextSize(58);
@@ -260,9 +264,9 @@ final class HomeView extends View {
         for (int i = 0; i < 4; i++) {
             tileRect(i, r);
             boolean f = focus == i;
-            drawIcon(c, icons[i], r.centerX(), r.top + 76, ICON_H[i], f ? 255 : 235);
+            drawIcon(c, icons[i], r.centerX(), r.top + 76 * S, ICON_H[i] * S, f ? 255 : 235);
             text.setAlpha(f ? 255 : 235);
-            c.drawText(LABELS[i], r.centerX(), r.top + 166, text);
+            c.drawText(LABELS[i], r.centerX(), r.top + 166 * S, text);
         }
         c.restore();
     }
