@@ -34,13 +34,13 @@ final class HomeView extends View {
 
     // Stage geometry, in 1920 x 1080 units.
     /** Size of the dock relative to the original CleanFrame design (1.0 = 288 x 204 tiles). */
-    private static final float DOCK_SCALE = 0.8f;
+    private static final float DOCK_SCALE = 0.65f;
     private static final float S = DOCK_SCALE;
     private static final float TILE_W = 288 * S, TILE_H = 204 * S, GAP = 8 * S, PAD = 14 * S, DOCK_R = 40 * S, TILE_R = 28 * S;
     private static final float DOCK_W = 4 * TILE_W + 3 * GAP + 2 * PAD;
     private static final float DOCK_X = (Ui.STAGE_W - DOCK_W) / 2f;
     private static final float DOCK_H = TILE_H + 2 * PAD;
-    private static final float DOCK_BOTTOM = 908;   // keeps the dock's bottom edge where it always was
+    private static final float DOCK_BOTTOM = 1028;  // near the bottom, inside the TV-safe margin
     private static final float DOCK_Y = DOCK_BOTTOM - DOCK_H;
     private static final float[] CONTROL_X = {1606, 1686, 1766};
     private static final float CONTROL_Y = 104;
