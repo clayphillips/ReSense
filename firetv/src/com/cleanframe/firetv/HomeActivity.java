@@ -26,6 +26,8 @@ public final class HomeActivity extends Activity implements HomeView.Actions, We
     private HomeView view;
     private Weather weather;
     private boolean uiShown = true;
+    static final String EXTRA_ART = "art";
+    private boolean artNext, resumed, visible;
     private int artVersion;
     private final Handler handler = new Handler(Looper.getMainLooper());
 
@@ -95,6 +97,11 @@ public final class HomeActivity extends Activity implements HomeView.Actions, We
      */
     private void handleExtras(Intent intent) {
         if (intent == null) return;
+        if (intent.getBooleanExtra(EXTRA_ART, false)) {
+            intent.removeExtra(EXTRA_ART);
+            // TV button: Art Mode, or back to the home screen if Art Mode is already showing.
+            artNext = !(visible && !uiShown);
+        }
         if (intent.hasExtra("wxcode")) {
             int code = intent.getIntExtra("wxcode", -1);
             if (code < 0) Ui.prefs(this).edit().remove("wxPreview").apply();
@@ -138,6 +145,18 @@ public final class HomeActivity extends Activity implements HomeView.Actions, We
     }
 
     @Override
+    protected void onStart() {
+        super.onStart();
+        visible = true;
+    }
+
+    @Override
+    protected void onStop() {
+        visible = false;
+        super.onStop();
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         hideBars();
@@ -153,12 +172,15 @@ public final class HomeActivity extends Activity implements HomeView.Actions, We
         handler.removeCallbacks(weatherTick);
         long age = System.currentTimeMillis() - Ui.prefs(this).getLong("wxAt", 0);
         handler.postDelayed(weatherTick, age >= Weather.REFRESH_MS ? 0 : Weather.REFRESH_MS - age);
-        setUiShown(true);
+        resumed = true;
+        setUiShown(!artNext);
+        artNext = false;
         view.requestFocus();
     }
 
     @Override
     protected void onPause() {
+        resumed = false;
         handler.removeCallbacks(ticker);
         handler.removeCallbacks(weatherTick);
         handler.removeCallbacks(autoHide);
@@ -171,7 +193,10 @@ public final class HomeActivity extends Activity implements HomeView.Actions, We
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         handleExtras(intent);
-        setUiShown(true);
+        if (resumed) {
+            setUiShown(!artNext);
+            artNext = false;
+        }
         view.requestFocus();
     }
 

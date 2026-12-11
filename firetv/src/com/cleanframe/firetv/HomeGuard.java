@@ -294,6 +294,16 @@ public final class HomeGuard extends AccessibilityService {
 
     @Override
     protected boolean onKeyEvent(KeyEvent e) {
+        // The remote's TV button (it sends GUIDE) opens Art Mode from anywhere; pressed again in
+        // CleanFrame it brings the home screen back.
+        if (e.getKeyCode() == KeyEvent.KEYCODE_GUIDE) {
+            if (e.getAction() == KeyEvent.ACTION_UP) {
+                fireHomeUntil = 0;
+                finishInput();
+                openArt();
+            }
+            return true;
+        }
         if (e.getKeyCode() != KeyEvent.KEYCODE_HOME) return false;
         if (e.getAction() == KeyEvent.ACTION_UP) {
             fireHomeUntil = 0;
@@ -351,6 +361,18 @@ public final class HomeGuard extends AccessibilityService {
             startActivity(i);
         } catch (RuntimeException ex) {
             Log.w(TAG, "Could not open CleanFrame", ex);
+        }
+    }
+
+    private void openArt() {
+        Log.i(TAG, "Opening Art Mode: TV button");
+        Intent i = new Intent(this, HomeActivity.class).putExtra(HomeActivity.EXTRA_ART, true);
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+        try {
+            startActivity(i);
+        } catch (RuntimeException ex) {
+            Log.w(TAG, "Could not open Art Mode", ex);
         }
     }
 

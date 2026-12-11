@@ -30,8 +30,11 @@ This is separate from the Tizen app in `app/`. It reuses that app's photographs,
 | Home | Menu (☰) | Keep the home screen on, or hide it after a minute idle |
 | Art only | Left / Right | Previous / next picture |
 | Art only | Any other button | Show the home screen again |
+| Anywhere | TV | Art Mode; press again in Art Mode for the home screen |
 | Any app | Home | Back to CleanFrame |
 | Apps screen | Fire TV home | Amazon's own home screen, until you next press Home |
+
+The power button can't be used for Art Mode: Fire TV turns the TV off before any app sees it.
 
 ## Build
 
