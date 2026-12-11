@@ -275,7 +275,22 @@ public final class HomeGuard extends AccessibilityService {
         }
         instance = this;
         Log.i(TAG, "Home button guard connected");
+        // After a restart Fire TV home can be up before this service starts, and no screen
+        // change would follow to trigger the redirect. Look a few times while the TV settles.
+        for (long delay : new long[]{1000, 4000, 10000}) handler.postDelayed(startupCheck, delay);
     }
+
+    private final Runnable startupCheck = new Runnable() {
+        @Override public void run() {
+            if (pendingInput != null || SystemClock.uptimeMillis() < fireHomeUntil) return;
+            if (Build.VERSION.SDK_INT >= 33) clearCache();
+            AccessibilityNodeInfo root = getRootInActiveWindow();
+            if (root == null || root.getPackageName() == null || !FIRE_LAUNCHER.contentEquals(root.getPackageName())) return;
+            // Fire TV Settings shares the package; only its home screen has "My Stuff".
+            if (findByDesc(root, "My Stuff", false) == null) return;
+            openHome("fire home up at start");
+        }
+    };
 
     @Override
     protected boolean onKeyEvent(KeyEvent e) {
