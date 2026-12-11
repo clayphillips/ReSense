@@ -10,6 +10,8 @@ I built CleanFrame for one TV: my own Samsung The Frame, running Tizen. I'm shar
 
 I highly recommend forking it and building on top of it, ideally with a coding agent that can help you understand and adapt the setup. Start with the browser preview, make the interface your own, then work through TV installation when you're ready. Native Home/startup changes need particular care; the setup guide covers the risks and recovery steps.
 
+> **Fire TV fork:** [`firetv/`](firetv/README.md) is a Fire TV / Android version built for a Hisense 43QD65SFC. It has four tiles (Apple TV, YouTube TV, Art Mode, Screen Share), live weather and a Home-button takeover.
+
 ## Try the interface
 
 You need Node.js 22.13+ (22 LTS), or 24+, and Python 3.10+ to run the browser preview.
